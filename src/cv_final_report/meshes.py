@@ -1,19 +1,14 @@
-"""Reck and Clements decompositions, loss / imperfection simulations,
-and a Bloch-Messiah check.  Conventions follow Clements et al., Optica 3, 1460 (2016):
 
-    T_{m,m+1}(theta, phi) acts on modes (m, m+1) as
-        [[e^{i phi} cos theta, -sin theta],
-         [e^{i phi} sin theta,  cos theta]]
-"""
 from scipy.stats import unitary_group
 import numpy as np
 
-# ---------------------------------------------------------------- elements
 def T2(theta, phi):
+    """2x2 unitary with parameters theta, phi."""
     c, s = np.cos(theta), np.sin(theta)
     return np.array([[np.exp(1j*phi)*c, -s], [np.exp(1j*phi)*s, c]])
 
 def embed(N, m, M2):
+    """Embed 2x2 unitary M2 on (m,m+1) into N x N identity."""
     A = np.eye(N, dtype=complex)
     A[m:m+2, m:m+2] = M2
     return A
@@ -38,24 +33,22 @@ def null_left(U, r, m):
         theta, phi = np.arctan(abs(z)), np.angle(z)
     return theta, phi
 
-# ---------------------------------------------------------------- Reck
 def reck(U):
     """Return D (phases) and ordered list of (m, theta, phi) such that
     U = D * T_K ... T_1, i.e. list[0] is applied first to the light."""
     N = U.shape[0]
     V = U.copy()
     ops = []
-    for r in range(N-1, 0, -1):            # null row r, left to right
+    for r in range(N-1, 0, -1):         
         for m in range(r):
             th, ph = null_right(V, r, m)
             V = V @ embed(N, m, T2(th, ph)).conj().T
             ops.append((m, th, ph))
     D = np.diag(V)
-    # U T1^dag T2^dag ... = D  ->  U = D ... T2 T1 ; T_last applied first
     return D, ops
-
-# ---------------------------------------------------------------- Clements
 def clements(U):
+    """Return D (phases) and ordered list of (m, theta, phi) such that
+    U = D * T_K ... T_1, i.e. list[0] is applied first to the light. Clements decomposition uses a rectangular mesh."""
     N = U.shape[0]
     V = U.copy()
     right, left = [], []
@@ -106,6 +99,7 @@ def build(N, D, ops, eta=1.0, bs_err=None):
     return np.diag(D) @ A
 
 def B(eps):
+    """Directional coupler with error eps from 50/50."""
     a = np.pi/4 + eps
     return np.array([[np.cos(a), 1j*np.sin(a)], [1j*np.sin(a), np.cos(a)]])
 
@@ -117,18 +111,21 @@ def mzi_physical(th, ph, e1, e2):
     return g * B(e2) @ P @ B(e1) @ np.diag([np.exp(1j*ph), -1])
 
 def fidelity(U, A):
+    """Fidelity of transfer matrix A to unitary U."""
     N = U.shape[0]
     return abs(np.trace(U.conj().T @ A))**2 / (N*np.trace(A.conj().T @ A).real)
 
 def depth(N, ops):
+    """Depth of Reck/Clements mesh, given list of (m, theta, phi) ops."""
     layer = np.zeros(N, int)
     for (m, *_ ) in ops:
         d = max(layer[m], layer[m+1]) + 1
         layer[m] = layer[m+1] = d
     return layer.max()
 
-# ---------------------------------------------------------------- Bloch-Messiah
+# Bloch-Messiah
 def random_symplectic_complex(N, rng):
+    """Random complex symplectic matrix (A, B) with A A^dag - B B^dag = I."""
     U = unitary_group.rvs(N, random_state=rng); V = unitary_group.rvs(N, random_state=rng)
     r = rng.uniform(0.1, 1.2, N)
     A = U @ np.diag(np.cosh(r)) @ V.conj().T
@@ -136,10 +133,11 @@ def random_symplectic_complex(N, rng):
     return A, Bm
 
 def bloch_messiah(A, Bm):
+    """Bloch-Messiah decomposition of complex symplectic matrix (A, Bm)."""
     U, c, Vh = np.linalg.svd(A)
     V = Vh.conj().T
     r = np.arccosh(c)
-    S = U.conj().T @ Bm @ V.conj()          # = diag(sinh r) * Phi^2
+    S = U.conj().T @ Bm @ V.conj() # = diag(sinh r) * Phi^2
     ph = np.angle(np.diag(S))
     Phi = np.diag(np.exp(1j*ph/2))
     return U @ Phi, r, V @ Phi
