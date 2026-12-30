@@ -1,4 +1,5 @@
-import numpy as np, json
+import os, json
+import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -7,12 +8,13 @@ from meshes import *
 
 plt.rcParams.update({"font.size": 9, "font.family": "serif", "mathtext.fontset": "cm",
                      "axes.spines.top": False, "axes.spines.right": False})
-C_RECK, C_CLEM = "#B0413E", "#2F5D8A"
-OUT = "/home/claude/report/figs/"
+C_RECK, C_CLEM = "red", "blue"
+OUT = "figs/"
+os.makedirs(OUT, exist_ok=True)
 rng = np.random.default_rng(2026)
 results = {}
 
-# ------------------------------------------------------------ Fig 1: mesh layouts
+# Fig 1: mesh layouts
 def draw_mesh(ax, N, ops, title, order_labels):
     # place each MZI at its depth layer
     layer = np.zeros(N, int); pos = []
@@ -21,7 +23,7 @@ def draw_mesh(ax, N, ops, title, order_labels):
         layer[m] = layer[m+1] = d; pos.append(d)
     L = max(pos)
     for k in range(N):
-        ax.plot([0.3, L+0.7], [k, k], color="0.35", lw=0.8, zorder=0)
+        ax.plot([0.3, L+0.7], [k, k], color="gray", lw=0.8, zorder=0)
         ax.text(0.15, k, f"{k+1}", ha="right", va="center", fontsize=7)
     for idx, ((m, *_), d) in enumerate(zip(ops, pos)):
         ax.add_patch(plt.Rectangle((d-0.32, m-0.12), 0.64, 1.24, fc="white",
@@ -36,7 +38,6 @@ _, ops_r = reck(U)
 labs_r = [(str(i+1), C_RECK) for i in range(len(ops_r))]
 _, ops_c = clements(U)
 # label Clements MZIs by the diagonal (nulling step) that fixed them
-nR = sum(range(1, N, 2))  # number nulled from the right = MZIs in even i
 diag_of = []
 for i in range(N-1):
     if i % 2 == 0: diag_of += [i+1]*(i+1)
@@ -44,13 +45,13 @@ left_diags = []
 for i in range(N-1):
     if i % 2 == 1: left_diags += [i+1]*(i+1)
 diag_of += left_diags[::-1]
-labs_c = [(f"d{d}", C_CLEM if d % 2 else "#6A8F3C") for d in diag_of]
+labs_c = [(f"d{d}", C_CLEM if d % 2 else "green") for d in diag_of]
 fig, axs = plt.subplots(1, 2, figsize=(7.0, 2.1), gridspec_kw={"width_ratios": [2*N-3, N]})
 draw_mesh(axs[0], N, ops_r, f"(a) Reck: depth $2N-3={2*N-3}$", labs_r)
 draw_mesh(axs[1], N, ops_c, f"(b) Clements: depth $N={N}$", labs_c)
-plt.tight_layout(); plt.savefig(OUT+"meshes.pdf"); plt.close()
+plt.tight_layout(); plt.savefig(OUT+"meshes.png"); plt.close()
 
-# ------------------------------------------------------------ Fig 2: loss tolerance
+#Fig 2
 def dB2eta(dB): return 10**(-dB/10)
 Ns = list(range(3, 21))
 nsamp = 300
@@ -85,9 +86,9 @@ ax.plot(losses, GR, color=C_RECK, marker="o", ms=3, lw=1, label="Reck")
 ax.plot(losses, GC, color=C_CLEM, marker="s", ms=3, lw=1, label="Clements")
 ax.set_xlabel("loss per MZI (dB)"); ax.set_ylabel(r"fidelity $\mathcal{F}$")
 ax.set_title("(b) $N=20$", fontsize=9)
-plt.tight_layout(); plt.savefig(OUT+"loss.pdf"); plt.close()
+plt.tight_layout(); plt.savefig(OUT+"loss.png"); plt.close()
 
-# ------------------------------------------------------------ Fig 3: Haar statistics + coupler errors
+# Fig 3
 N = 12
 nsamp = 2000
 ops_ref = None
@@ -133,9 +134,8 @@ ax.semilogy(sig[1:], np.array(ER[1:]), color=C_RECK, marker="o", ms=3, lw=1, lab
 ax.semilogy(sig[1:], np.array(EC[1:]), color=C_CLEM, marker="s", ms=3, lw=1, label="Clements")
 ax.set_xlabel(r"coupler error std. $\sigma_\epsilon$ (rad)"); ax.set_ylabel(r"infidelity $1-\mathcal{F}$")
 ax.legend(frameon=False); ax.set_title(f"(b) imperfect couplers, $N={Nm}$", fontsize=9)
-plt.tight_layout(); plt.savefig(OUT+"errors.pdf"); plt.close()
+plt.tight_layout(); plt.savefig(OUT+"errors.png"); plt.close()
 
-# ------------------------------------------------------------ Bloch-Messiah numerical check
 errs = []
 for _ in range(50):
     A, Bm = random_symplectic_complex(8, rng)
@@ -148,4 +148,4 @@ for _ in range(50):
     errs.append(max(np.abs(A2-A).max(), np.abs(B2-Bm).max()))
 results["bloch_messiah_maxerr"] = float(max(errs))
 print(json.dumps(results, indent=1))
-json.dump(results, open("/home/claude/code/results.json", "w"), indent=1)
+json.dump(results, open("results.json", "w"), indent=1)
